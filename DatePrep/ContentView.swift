@@ -6,56 +6,118 @@
 //
 
 import SwiftUI
-import SwiftData
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
-
+    @State private var appState = AppState()
+    
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
+        ZStack {
+            switch appState.currentScreen {
+            case .onboarding:
+                OnboardingView {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        appState.currentScreen = .profileUpload
                     }
                 }
-                .onDelete(perform: deleteItems)
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
+                .transition(.opacity)
+                
+            case .profileUpload:
+                ProfileUploadView(
+                    appState: appState,
+                    onComplete: { response in
+                        appState.scoutingResponse = response
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            appState.currentScreen = .strategy
+                        }
+                    },
+                    onBack: {
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            appState.currentScreen = .onboarding
+                        }
                     }
+                )
+                .transition(.opacity)
+                
+            case .strategy:
+                if let scoutingResponse = appState.scoutingResponse {
+                    StrategyView(
+                        scoutingResponse: scoutingResponse,
+                        onStartConversation: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                appState.currentScreen = .conversation
+                            }
+                        },
+                        onBack: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                appState.currentScreen = .profileUpload
+                            }
+                        }
+                    )
+                    .transition(.opacity)
+                }
+                
+            case .conversation:
+                if let scoutingResponse = appState.scoutingResponse {
+                    ConversationView(
+                        scoutingResponse: scoutingResponse,
+                        userName: appState.userName,
+                        userBackground: appState.userBackground,
+                        onTimeUp: { transcript in
+                            appState.conversationTranscript = transcript
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                appState.currentScreen = .loadingReport
+                            }
+                        },
+                        onEnd: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                appState.currentScreen = .strategy
+                            }
+                        }
+                    )
+                    .transition(.opacity)
+                }
+                
+            case .loadingReport:
+                if let scoutingResponse = appState.scoutingResponse {
+                    LoadingReportView(
+                        dateName: scoutingResponse.name,
+                        emotionDescription: appState.emotionDescription,
+                        conversation: appState.conversationTranscript,
+                        onComplete: { response in
+                            appState.reportResponse = response
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                appState.currentScreen = .report
+                            }
+                        }
+                    )
+                    .transition(.opacity)
+                }
+                
+            case .report:
+                if let reportResponse = appState.reportResponse,
+                   let scoutingResponse = appState.scoutingResponse {
+                    ReportView(
+                        reportResponse: reportResponse,
+                        dateName: scoutingResponse.name,
+                        onPracticeAgain: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                appState.restartWithSameProfile()
+                            }
+                        },
+                        onNewProfile: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                appState.reset()
+                            }
+                        }
+                    )
+                    .transition(.opacity)
                 }
             }
-        } detail: {
-            Text("Select an item")
         }
-    }
-
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
-        }
-    }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
-            }
-        }
+        .animation(.easeInOut(duration: 0.3), value: appState.currentScreen)
     }
 }
 
 #Preview {
     ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
 }
