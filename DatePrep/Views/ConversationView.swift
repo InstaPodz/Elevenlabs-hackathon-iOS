@@ -389,6 +389,17 @@ struct ConversationView: View {
                 }
             }
             
+            // User camera preview (bottom left corner)
+            VStack {
+                Spacer()
+                HStack {
+                    UserCameraView()
+                    Spacer()
+                }
+            }
+            .padding(.leading, 16)
+            .padding(.bottom, 40)
+            
             // Error overlay
             if let error = errorMessage {
                 VStack {
